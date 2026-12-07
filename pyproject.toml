@@ -10,7 +10,7 @@ dependencies = [
     # options-flow config_entry property without explicit injection (2024.11/12).
     "homeassistant>=2024.12.0",
     "holidays>=0.108",
-    "babel>=2.18.0",
+    "babel>=2.19.0",
 ]
 
 [dependency-groups]
