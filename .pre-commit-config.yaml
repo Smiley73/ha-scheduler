@@ -10,13 +10,13 @@ repos:
       # of re-locking it.
       - id: ruff-check
         name: ruff check
-        entry: uv run --locked python -m ruff check --fix custom_components/ tests/
+        entry: uv run --locked python -m ruff check --fix custom_components/ scripts/ tests/
         language: system
         pass_filenames: false
         always_run: true
       - id: ruff-format
         name: ruff format
-        entry: uv run --locked python -m ruff format custom_components/ tests/
+        entry: uv run --locked python -m ruff format custom_components/ scripts/ tests/
         language: system
         pass_filenames: false
         always_run: true
@@ -44,6 +44,15 @@ repos:
         language: system
         pass_filenames: false
         always_run: true
+      # Keeps uv.lock inside Home Assistant's package_constraints.txt (see
+      # scripts/sync_ha_constraints.py). Not in lint.yml's SKIP list, so the
+      # hygiene step runs it in CI too.
+      - id: ha-constraints
+        name: ha-constraints
+        entry: uv run --locked python scripts/sync_ha_constraints.py --check
+        language: system
+        pass_filenames: false
+        files: ^(pyproject\.toml|uv\.lock)$
       - id: pytest-check
         name: pytest-check
         entry: uv run --locked python -m pytest tests/ -q

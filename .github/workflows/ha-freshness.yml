@@ -1,0 +1,26 @@
+name: HA freshness
+
+# Dependabot opens no PR when a pytest-homeassistant-custom-component bump
+# cannot resolve (for example against a stale constraints block), so a stuck
+# Home Assistant test version would otherwise go unnoticed. This fails when a
+# newer phacc has been on PyPI for more than 14 days, giving Dependabot's
+# weekly run two chances first. The failure message names the fix command.
+
+on:
+  schedule:
+    - cron: "0 9 * * 2"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  freshness:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      # Standard library only: no dependency install needed.
+      - name: Check phacc against PyPI
+        run: python3 scripts/sync_ha_constraints.py --freshness 14

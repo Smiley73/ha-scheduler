@@ -28,7 +28,7 @@ fi
 
 # Run initial checks
 echo "✅ Running initial linting checks..."
-uv run --locked python -m ruff check custom_components/ha_scheduler/ tests/
+uv run --locked python -m ruff check custom_components/ha_scheduler/ scripts/ tests/
 
 echo "🧪 Running tests..."
 uv run --locked pytest tests/ -q

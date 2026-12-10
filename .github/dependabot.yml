@@ -19,11 +19,21 @@ updates:
     commit-message:
       prefix: "chore"
       include: "scope"
-    # Group all patch and minor updates together, except the lint tooling.
-    # ruff/mypy bumps can turn CI red on their own (new or changed rules), so
-    # they get their own group: a lint break then fails an isolated PR instead
-    # of blocking every other dependency update bundled alongside it.
+    # Group all patch and minor updates together, except the lint tooling and
+    # phacc. ruff/mypy bumps can turn CI red on their own (new or changed
+    # rules), so they get their own group: a lint break then fails an isolated
+    # PR instead of blocking every other dependency update bundled alongside it.
+    # A phacc bump moves the tested Home Assistant version, and its PR fails
+    # the ha-constraints check whenever the generated constraints block in
+    # pyproject.toml has to change (fix: run scripts/sync_ha_constraints.py on
+    # the branch and push; see DEVELOPMENT.md), so it is isolated the same way.
     groups:
+      home-assistant:
+        patterns:
+          - "pytest-homeassistant-custom-component"
+        update-types:
+          - "minor"
+          - "patch"
       lint-tooling:
         patterns:
           - "ruff"
@@ -37,6 +47,7 @@ updates:
         exclude-patterns:
           - "ruff"
           - "mypy"
+          - "pytest-homeassistant-custom-component"
         update-types:
           - "minor"
           - "patch"
@@ -44,13 +55,11 @@ updates:
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
-      # pycares and aiodns come only from homeassistant's exact aiodns pin, so
-      # they must not move apart from homeassistant/phacc. Kept as a guard in
-      # case direct entries for them return.
-      - dependency-name: "pycares"
-        versions: [">=5.0.0"]
-      - dependency-name: "aiodns"
-        versions: [">=4.0.0"]
+      # Indirect packages that Home Assistant constrains (pycares, aiodns, ...)
+      # need no rules here: HA or phacc pin them exactly, or the generated
+      # constraint-dependencies block in pyproject.toml holds them to HA's
+      # package_constraints.txt. An update outside that (security updates
+      # included) cannot resolve and opens no PR.
       # The floor in pyproject.toml is the oldest Home Assistant release the
       # integration supports (it matches hacs.json). The tested version comes
       # from phacc's exact pin, and raising the floor would silently drop

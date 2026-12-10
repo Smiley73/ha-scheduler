@@ -24,6 +24,9 @@ ignore = [
     "S110",   # try-except-pass is a legitimate pattern when probing behavior
     "BLE001", # broad catches are fine when tests probe failure behavior
 ]
+"scripts/*" = [
+    "S603", # subprocess runs the uv binary that runs the script, with fixed arguments
+]
 
 [format]
 indent-style = "space"
