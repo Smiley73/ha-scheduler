@@ -334,11 +334,14 @@ def bump(target: str | None) -> None:
     The block is emptied first so stale constraints cannot hold the bump
     back. homeassistant is upgraded too: it is a direct dependency, so uv
     keeps its locked version, and with it the old phacc, unless told not to.
+    Without a target the latest release on PyPI is used. Left to the
+    resolver, the locked versions of the packages Home Assistant pins keep
+    phacc inside the current Home Assistant release series.
     """
     original = PYPROJECT.read_text(encoding="utf-8")
     before = locked_version(load_lock(), PHACC)
+    package = f"{PHACC}=={target or pypi_metadata()['info']['version']}"
     write_block([])
-    package = f"{PHACC}=={target}" if target else PHACC
     try:
         run_uv("lock", "--upgrade-package", package, "--upgrade-package", HA)
         after = locked_version(load_lock(), PHACC)
@@ -357,6 +360,14 @@ def _version_key(version: str) -> tuple[int, ...]:
     return tuple(int(part) for part in re.findall(r"\d+", version))
 
 
+def pypi_metadata() -> dict[str, Any]:
+    """Return PyPI's JSON metadata for phacc. Standard library only."""
+    url = f"https://pypi.org/pypi/{PHACC}/json"
+    with urllib.request.urlopen(url, timeout=30) as response:
+        data: dict[str, Any] = json.load(response)
+    return data
+
+
 def freshness(max_days: int, now: dt.datetime | None = None) -> int:
     """Fail if a newer phacc has been on PyPI for more than max_days.
 
@@ -364,27 +375,29 @@ def freshness(max_days: int, now: dt.datetime | None = None) -> int:
     phacc pin gets noticed. Uses only the standard library.
     """
     locked = locked_version(load_lock(), PHACC)
-    url = f"https://pypi.org/pypi/{PHACC}/json"
-    with urllib.request.urlopen(url, timeout=30) as response:
-        data = json.load(response)
+    data = pypi_metadata()
     latest = data["info"]["version"]
     if _version_key(latest) <= _version_key(locked):
         print(f"OK: {PHACC} {locked} is the latest release.")
         return 0
-    files = data["releases"].get(latest) or []
+    # Age of the oldest release above the lock, not of the latest one: phacc
+    # releases more often than max_days, so the latest is almost always young.
     uploaded = min(
         dt.datetime.fromisoformat(item["upload_time_iso_8601"].replace("Z", "+00:00"))
+        for version, files in data["releases"].items()
+        if _version_key(locked) < _version_key(version) <= _version_key(latest)
         for item in files
     )
     age = ((now or dt.datetime.now(dt.UTC)) - uploaded).days
     if age <= max_days:
         print(
-            f"OK: {PHACC} {latest} is {age} days old; {locked} is locked. Waiting for Dependabot."
+            f"OK: {PHACC} {locked} is locked and has been behind for {age} days "
+            f"(latest: {latest}). Waiting for Dependabot."
         )
         return 0
     print(
-        f"error: {PHACC} {latest} has been released for {age} days but uv.lock still has "
-        f"{locked}. Dependabot probably could not resolve the bump. Run "
+        f"error: a newer {PHACC} has been on PyPI for {age} days (latest: {latest}) but "
+        f"uv.lock still has {locked}. Dependabot probably could not resolve the bump. Run "
         f"`uv run --locked python scripts/sync_ha_constraints.py --bump {latest}`, "
         "check the result and open a PR."
     )
@@ -399,7 +412,11 @@ def main(argv: list[str] | None = None) -> int:
         "--check", action="store_true", help="verify only; exit 1 on drift"
     )
     mode.add_argument(
-        "--bump", nargs="?", const="", metavar="VERSION", help="move phacc forward"
+        "--bump",
+        nargs="?",
+        const="",
+        metavar="VERSION",
+        help="move phacc to VERSION (default: the latest release)",
     )
     mode.add_argument(
         "--freshness", type=int, metavar="DAYS", help="fail if phacc lags PyPI"

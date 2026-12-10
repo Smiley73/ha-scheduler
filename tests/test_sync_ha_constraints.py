@@ -140,24 +140,74 @@ def test_uv_binary_prefers_uv_env(monkeypatch: pytest.MonkeyPatch) -> None:
     assert sync.uv_binary() == "/opt/real/uv"
 
 
-def _pypi(latest: str, uploaded: str) -> io.BytesIO:
+def test_bump_defaults_to_latest_and_restores_on_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """No VERSION means PyPI's latest; a failed lock puts the block back."""
+    original = f"[tool.uv]\n{sync.render_block(['anyio==4.14.2'])}\n"
+    pyproject = tmp_path / "pyproject.toml"
+    pyproject.write_text(original, encoding="utf-8")
+    monkeypatch.setattr(sync, "PYPROJECT", pyproject)
+    calls: list[tuple[str, ...]] = []
+
+    def run_uv(*args: str) -> None:
+        calls.append(args)
+        if "--upgrade-package" in args:
+            assert sync.read_block(pyproject.read_text(encoding="utf-8")) == []
+            raise sync.SyncError("no solution")
+
+    with (
+        patch.object(
+            sync,
+            "load_lock",
+            return_value=[{"name": sync.PHACC, "version": "0.13.375"}],
+        ),
+        patch.object(
+            sync, "pypi_metadata", return_value={"info": {"version": "0.13.380"}}
+        ),
+        patch.object(sync, "run_uv", run_uv),
+        pytest.raises(sync.SyncError),
+    ):
+        sync.bump(None)
+    upgrade = ("--upgrade-package", f"{sync.PHACC}==0.13.380")
+    assert calls == [("lock", *upgrade, "--upgrade-package", sync.HA), ("lock",)]
+    assert pyproject.read_text(encoding="utf-8") == original
+
+
+def _pypi(latest: str, releases: dict[str, str]) -> io.BytesIO:
     payload = {
         "info": {"version": latest},
-        "releases": {latest: [{"upload_time_iso_8601": uploaded}]},
+        "releases": {
+            version: [{"upload_time_iso_8601": uploaded}]
+            for version, uploaded in releases.items()
+        },
     }
     return io.BytesIO(json.dumps(payload).encode())
 
 
 @pytest.mark.parametrize(
-    ("latest", "uploaded", "expected"),
+    ("latest", "releases", "expected"),
     [
-        ("0.13.375", "2026-10-25T10:00:00.000000Z", 0),  # up to date
-        ("0.13.380", "2026-12-05T10:00:00.000000Z", 0),  # newer, within grace
-        ("0.13.380", "2026-11-01T10:00:00.000000Z", 1),  # newer, stuck
+        # up to date
+        ("0.13.375", {"0.13.375": "2026-10-25T10:00:00.000000Z"}, 0),
+        # newer, within grace
+        ("0.13.380", {"0.13.380": "2026-12-05T10:00:00.000000Z"}, 0),
+        # newer, stuck
+        ("0.13.380", {"0.13.380": "2026-11-01T10:00:00.000000Z"}, 1),
+        # stuck behind an old release although the latest one is recent
+        (
+            "0.13.380",
+            {
+                "0.13.370": "2026-10-07T10:00:00.000000Z",
+                "0.13.376": "2026-11-01T10:00:00.000000Z",
+                "0.13.380": "2026-12-05T10:00:00.000000Z",
+            },
+            1,
+        ),
     ],
 )
-def test_freshness(latest: str, uploaded: str, expected: int) -> None:
-    """A phacc release older than the grace period fails the job."""
+def test_freshness(latest: str, releases: dict[str, str], expected: int) -> None:
+    """A newer phacc release older than the grace period fails the job."""
     now = dt.datetime(2026, 12, 10, tzinfo=dt.UTC)
     with (
         patch.object(
@@ -166,7 +216,7 @@ def test_freshness(latest: str, uploaded: str, expected: int) -> None:
             return_value=[{"name": sync.PHACC, "version": "0.13.375"}],
         ),
         patch.object(
-            sync.urllib.request, "urlopen", return_value=_pypi(latest, uploaded)
+            sync.urllib.request, "urlopen", return_value=_pypi(latest, releases)
         ),
     ):
         assert sync.freshness(14, now=now) == expected

@@ -72,7 +72,7 @@ by hand.
 ```bash
 uv run --locked python scripts/sync_ha_constraints.py            # regenerate the block, re-lock
 uv run --locked python scripts/sync_ha_constraints.py --check    # what CI and pre-commit run
-uv run --locked python scripts/sync_ha_constraints.py --bump     # move phacc yourself (optionally --bump VERSION)
+uv run --locked python scripts/sync_ha_constraints.py --bump     # move phacc to the latest release (or --bump VERSION)
 ```
 
 `--check` fails when the block is stale or when any locked package falls
