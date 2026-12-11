@@ -1,21 +1,8 @@
 #!/usr/bin/env python3
 """Keep uv.lock inside Home Assistant's package_constraints.txt.
 
-uv resolves against Home Assistant's package metadata but not against the
-`homeassistant/package_constraints.txt` file that a real Home Assistant
-install is built with, so indirect test dependencies can drift above what Home
-Assistant ships. This script copies the relevant part of that file into a
-generated `[tool.uv] constraint-dependencies` block in pyproject.toml.
-
-The source of truth is the Home Assistant version that
-pytest-homeassistant-custom-component (phacc) pins exactly, as locked in
-uv.lock. The constraints file is read from that installed package, so run the
-script through `uv run --locked`, which syncs .venv to the lock first.
-
-An entry of the file goes into the block only if its package is in the lock
-and neither Home Assistant nor phacc already pins it exactly. Exact pins from
-their own metadata are enforced by uv anyway, and repeating them would make
-every phacc bump unresolvable until the block is regenerated.
+Generates the `[tool.uv] constraint-dependencies` block in pyproject.toml from
+the installed Home Assistant's constraints file. See DEVELOPMENT.md.
 
 Usage:
     uv run --locked python scripts/sync_ha_constraints.py            # regenerate + lock
@@ -90,10 +77,7 @@ def parse_constraints(text: str) -> list[str]:
 
 def requirement_name(requirement: str) -> str:
     """Return the canonical distribution name of a requirement string."""
-    match = _NAME_RE.match(requirement)
-    if match is None:
-        raise SyncError(f"unparsable requirement: {requirement!r}")
-    return canonicalize(match.group(1))
+    return canonicalize(re.split(r"[\s\[(<>=!~;]", requirement.strip(), maxsplit=1)[0])
 
 
 def exact_pins(requires_dist: Iterable[str]) -> set[str]:
@@ -222,9 +206,7 @@ def violations(
     and violations of packages HA or phacc pin exactly themselves, which only
     upstream can resolve.
     """
-    # Imported here so --freshness runs with a bare interpreter. packaging is
-    # in the locked tree through Home Assistant; it is deliberately not a
-    # direct dev dependency (see DEVELOPMENT.md).
+    # Imported here so --freshness runs with a bare interpreter.
     from packaging.requirements import Requirement
     from packaging.version import Version
 

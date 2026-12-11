@@ -44,9 +44,7 @@ repos:
         language: system
         pass_filenames: false
         always_run: true
-      # Keeps uv.lock inside Home Assistant's package_constraints.txt (see
-      # scripts/sync_ha_constraints.py). Not in lint.yml's SKIP list, so the
-      # hygiene step runs it in CI too.
+      # Keeps uv.lock inside Home Assistant's package_constraints.txt.
       - id: ha-constraints
         name: ha-constraints
         entry: uv run --locked python scripts/sync_ha_constraints.py --check

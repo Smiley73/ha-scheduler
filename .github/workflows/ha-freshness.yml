@@ -1,10 +1,6 @@
 name: HA freshness
 
-# Dependabot opens no PR when a pytest-homeassistant-custom-component bump
-# cannot resolve (for example against a stale constraints block), so a stuck
-# Home Assistant test version would otherwise go unnoticed. This fails when a
-# newer phacc has been on PyPI for more than 14 days, giving Dependabot's
-# weekly run two chances first. The failure message names the fix command.
+# Catches a phacc bump Dependabot could not resolve (it opens no PR then).
 
 on:
   schedule:
