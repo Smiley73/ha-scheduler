@@ -1,0 +1,22 @@
+name: HA freshness
+
+# Catches a phacc bump Dependabot could not resolve (it opens no PR then).
+
+on:
+  schedule:
+    - cron: "0 9 * * 2"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  freshness:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      # Standard library only: no dependency install needed.
+      - name: Check phacc against PyPI
+        run: python3 scripts/sync_ha_constraints.py --freshness 14

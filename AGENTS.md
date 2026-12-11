@@ -32,6 +32,9 @@ one calendar entity. Four schedule types, all stored in
   - `calendar.py` — the `SchedulerCalendar` entity
   - `migrations.py` — config entry v1 (helper) → v2 (service) migration
 - `pyproject.toml`, `uv.lock` — dependencies and their locked versions
+- `scripts/sync_ha_constraints.py` — generates the `[tool.uv]
+  constraint-dependencies` block from Home Assistant's
+  `package_constraints.txt`
 - `tests/` — pytest with `pytest-homeassistant-custom-component` (real
   `hass` fixture); shared fixtures in `tests/conftest.py`
   (`create_service_entry` builds a v2 entry)
@@ -42,12 +45,14 @@ one calendar entity. Four schedule types, all stored in
 uv sync --locked               # fresh clone or new worktree
 ./setup-dev.sh                 # once per clone: pre-commit hooks + smoke check
 uv run pytest tests/ -q        # full suite
-uv run ruff check custom_components/ tests/ && uv run ruff format --check custom_components/ tests/
+uv run ruff check custom_components/ scripts/ tests/ && uv run ruff format --check custom_components/ scripts/ tests/
+uv run --locked python scripts/sync_ha_constraints.py --check
 uv run mypy custom_components/ha_scheduler/
 ```
 
 CI runs tests on Python 3.14 with a 95% coverage gate, ruff over
-`custom_components/` and `tests/`, hassfest + HACS validation, and CodeQL.
+`custom_components/`, `scripts/` and `tests/`, the HA constraints check,
+hassfest + HACS validation, CodeQL, and a weekly HA freshness check.
 Dependencies are declared in `pyproject.toml` and `uv.lock` is committed. CI,
 local setup and the pre-commit hooks all install the lock exactly, so a red
 run means the commit or the environment changed. Upstream releases arrive as
@@ -85,6 +90,12 @@ locked environment.
 - **Versioning**: bump `manifest.json` version for every user-visible change;
   keep `SPEC.md` in sync. Config entry migrations live in `migrations.py`
   with `CURRENT_VERSION`/`CURRENT_MINOR_VERSION`.
+- **HA constraints**: `uv.lock` must stay inside
+  `homeassistant/package_constraints.txt` of the Home Assistant version phacc
+  pins. The `constraint-dependencies` block in `pyproject.toml` is generated:
+  never edit it by hand; after any lock change (a phacc bump especially) run
+  `uv run --locked python scripts/sync_ha_constraints.py` and commit both
+  files. CI and pre-commit run it with `--check`. Details in DEVELOPMENT.md.
 - **Quality scale**: manifest claims `gold`; `quality_scale.yaml` tracks
   the honest per-rule status. Do not raise the claim without completing the
   rules.
